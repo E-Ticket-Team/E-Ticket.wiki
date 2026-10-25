@@ -1,4 +1,3 @@
-# Authentication and Permissions
 
 ## 1. Overview
 
