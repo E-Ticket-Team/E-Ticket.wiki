@@ -1,5 +1,3 @@
-# Security and Team Workflow
-
 ## 1. Overview
 
 This document defines the security requirements, team responsibilities, Git workflow, code review process, and development rules for the E-Ticket Universal Ticketing Platform.
