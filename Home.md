@@ -1,23 +1,17 @@
-# Universal E-Ticketing Platform
+<html>
+<body>
+<!--StartFragment--><html><head></head><body><h1><span>Universal E-Ticketing Platform</span></h1><p><span>Welcome to the official documentation for the </span><strong><span>Universal E-Ticketing Platform</span></strong><span>, a digital platform for creating events, selling tickets, managing payments, and validating entry using QR codes.</span></p><h2><span>1. Project Overview</span></h2><p><span>The platform supports concerts, festivals, cinemas, workshops, sports events, and other entertainment activities.</span></p><h3><span>Main Objectives</span></h3><ul><li><p><span>Allow organizers to create and manage events.</span></p></li><li><p><span>Help customers discover events and purchase tickets online.</span></p></li><li><p><span>Verify payments before issuing tickets.</span></p></li><li><p><span>Generate unique QR-code tickets.</span></p></li><li><p><span>Prevent duplicate ticket use and overselling.</span></p></li><li><p><span>Provide dashboards for organizers and administrators.</span></p></li></ul><h2><span>2. Technology Stack</span></h2>
+Component | Technology
+-- | --
+Frontend | React + TypeScript
+Backend | NestJS + TypeScript
+Database | PostgreSQL
+Cache | Redis (optional)
+Containers | Docker
+Web server | Nginx
+Communication | REST API over HTTPS
+Source control | Git and GitHub
 
-Welcome to the official project documentation for the Universal E-Ticketing Platform.
-
-## Purpose
-A platform for organizers to create events and sell tickets, customers to purchase tickets, and staff to validate tickets using QR codes.
-
-## Main Features
-- User accounts and role-based access
-- Event and ticket management
-- Orders and payment verification
-- QR ticket generation and scanning
-- Organizer and administrator dashboards
-
-## Technology Stack
-- Frontend: React + TypeScript
-- Backend: NestJS + TypeScript
-- Database: PostgreSQL
-- Optional cache: Redis
-- Deployment: Docker + Nginx + HTTPS
-
-## Documentation
-See the Setup Guide, System Architecture, Database Design, API Documentation, and Security pages.
+<h2><span>9. Development Workflow</span></h2><ol start="1"><li><p><span>Create or select a GitHub Issue.</span></p></li><li><p><span>Create a feature branch.</span></p></li><li><p><span>Implement the task and run tests.</span></p></li><li><p><span>Open a Pull Request.</span></p></li><li><p><span>Request code review.</span></p></li><li><p><span>Fix review feedback and pass required checks.</span></p></li><li><p><span>Merge approved changes.</span></p></li></ol><h2><span>10. MVP Scope</span></h2><p><span>The first release focuses on:</span></p><ul><li><p><span>User accounts and permissions</span></p></li><li><p><span>Event and ticket management</span></p></li><li><p><span>Ticket purchasing</span></p></li><li><p><span>Payment verification</span></p></li><li><p><span>QR ticket issuance and validation</span></p></li><li><p><span>Basic organizer and administrator dashboards</span></p></li><li><p><span>Automated testing and deployment preparation</span></p></li></ul><p><span>Mobile applications, advanced seat selection, and other advanced features can be considered for later releases.</span></p><h2><span>11. Documentation Pages</span></h2><p><span>Create additional Wiki pages for:</span></p><ul><li><p><span>Setup Guide</span></p></li><li><p><span>System Architecture</span></p></li><li><p><span>Database Design</span></p></li><li><p><span>API Documentation</span></p></li><li><p><span>Authentication and Permissions</span></p></li><li><p><span>Ticket Purchase and Payment</span></p></li><li><p><span>QR Ticket Validation</span></p></li><li><p><span>Security Rules</span></p></li><li><p><span>Team Workflow</span></p></li><li><p><span>Testing Guide</span></p></li><li><p><span>Deployment Guide</span></p></li></ul><h2><span>12. Project Status</span></h2><p><strong><span>Current phase:</span></strong><span> Initial setup and planning.</span></p><p><span>Technical designs, API contracts, database migrations, and deployment instructions must be updated as the implementation progresses.</span></p></body></html><!--EndFragment-->
+</body>
+</html>
