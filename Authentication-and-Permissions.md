@@ -1,136 +1,98 @@
+# Authentication and Permissions
 
 ## 1. Overview
 
-This document explains how users sign in to the E-Ticket platform and how permissions are managed.
+This document explains how authentication, guest checkout authorization, and role-based access control (RBAC) work in the **Universal E-Ticketing Platform**.
 
-The platform has four main roles:
+The platform defines four database roles (`Role` enum) plus unauthenticated guest checkout:
 
-- Customer
-- Organizer
-- Staff
-- Administrator
+- `CUSTOMER`
+- `ORGANIZER`
+- `SCANNER` (gate staff)
+- `ADMIN`
+- *(Guest buyer via per-order `guestToken`)*
 
-The backend must enforce permissions. Hiding a button in the frontend is not sufficient security.
+All permissions are enforced on the NestJS backend via `JwtAuthGuard`, `OptionalJwtAuthGuard`, `RolesGuard`, and service-level ownership checks.
 
-## 2. User Registration and Login
+---
 
-Customers can register with the required account information and sign in using their registered credentials.
+## 2. Registration, Login & Google OAuth 2.0
 
-The authentication system should:
+### Public Registration
+- `POST /api/v1/auth/register/customer` creates a `CUSTOMER` account.
+- `POST /api/v1/auth/register/organization` creates an `ORGANIZER` account (`organizationName` required).
+- `POST /api/v1/auth/register` accepts `PublicRegistrationRole` (`CUSTOMER` or `ORGANIZER` only) — **`ADMIN` and `SCANNER` cannot be self-assigned**.
+- Emails are trimmed and normalized to lowercase; passwords (minimum 6 characters on public registration, minimum 8 for admin/team provisioning) are hashed using `bcryptjs` (`10` salt rounds).
 
-- Validate registration and login input.
-- Store passwords using a secure password-hashing algorithm.
-- Never store plaintext passwords.
-- Return an access token after successful authentication.
-- Support secure token expiration and renewal.
-- Provide a logout process.
-- Apply rate limits to repeated login attempts.
+### Email/Password & Google Sign-In
+- `POST /api/v1/auth/login` verifies credentials and rejects suspended users (`isActive === false`) or passwordless Google-only accounts (`password === null`).
+- `GET /api/v1/auth/google/config` exposes `{ enabled, clientId }` (public OAuth Web Client ID only).
+- `POST /api/v1/auth/google` verifies a Google Identity Services `credential` (ID token via `OAuth2Client.verifyIdToken`) or `accessToken` (via Google `userinfo` endpoint), links or creates a `CUSTOMER`/`ORGANIZER` account, and issues platform session credentials.
+- `POST /api/v1/auth/logout` clears the `HttpOnly` cookie.
 
-## 3. User Roles
+---
 
-### Customer
+## 3. Session & Token Transport
 
-Customers can:
+- **Dual JWT Extraction (`JwtStrategy`):** Accepts tokens from either:
+  1. `HttpOnly` cookie `eticket_access_token` (`sameSite: 'lax'`, `secure: COOKIE_SECURE`, `path: '/'`), or
+  2. `Authorization: Bearer <accessToken>` header.
+- **Active Account Check:** On every authenticated request, `JwtStrategy.validate()` loads the user from PostgreSQL and rejects requests if the user does not exist or `isActive === false`.
+- **Guest Order Access (`OrdersService.assertOrderAccess`):** Guest buyers receive a one-time 32-byte hex `guestToken` upon `POST /api/v1/orders`; only its SHA-256 `guestTokenHash` is stored in PostgreSQL and verified with `crypto.timingSafeEqual` via `x-guest-token` or `?token=`.
 
-- Browse published events.
-- View event and ticket information.
-- Purchase available tickets.
-- View their own orders and tickets.
-- View their own account profile.
+---
 
-Customers cannot manage other users' accounts or validate tickets as staff.
+## 4. User Roles
 
-### Organizer
+### `CUSTOMER`
+- Browse published events and view ticket tier availability.
+- Reserve and purchase tickets, cancel `PENDING` orders, or refund unused `PAID` orders.
+- View personal orders (`/my-account`) and digital QR boarding passes (`/my-tickets`).
+- Inspect own tickets via `GET /api/v1/tickets/:code`.
 
-Organizers can:
+### `ORGANIZER`
+- Create and manage own events (`DRAFT`, `PUBLISHED`, `CANCELLED`, `COMPLETED`) and ticket tiers.
+- View gross/refunded/net revenue analytics, buyers list, attendees, and check-in logs for own events.
+- Provision and assign `SCANNER` gate staff across selected or all created events (`POST /api/v1/organizer/team` and `/events/:eventId/scanners`).
+- Validate QR tickets at the gate **only for events they created**.
 
-- Create and manage their own events.
-- Create and manage ticket types for authorized events.
-- View orders and sales statistics for their events.
-- Review ticket sales.
+### `SCANNER`
+- View only events explicitly assigned via `EventScanner` (`GET /api/v1/tickets/scanner/events`).
+- Validate and check in tickets at `/scanner` (`POST /api/v1/tickets/validate`) for assigned events.
+- Cannot purchase tickets, modify events, or access organizer/admin analytics.
 
-Organizers cannot modify events owned by other organizers unless explicitly authorized.
+### `ADMIN`
+- Full platform access across `/admin` and all endpoints:
+  - View platform-wide overview KPIs and 14-day sales series.
+  - Create users with any role (`POST /api/v1/admin/users`) and update roles or `isActive` status (`PATCH /api/v1/admin/users/:id`).
+  - Self-protection rule: an admin cannot suspend or demote their own account.
+  - Moderate all events and monitor all orders and issued tickets.
 
-### Staff
+---
 
-Staff can:
+## 5. Permission Matrix
 
-- Access events assigned to them.
-- Scan and validate tickets for authorized events.
-- View the minimum ticket information required for entry operations.
+| Action | Guest | `CUSTOMER` | `ORGANIZER` | `SCANNER` | `ADMIN` |
+|---|---|---|---|---|---|
+| Browse `PUBLISHED` events | Yes | Yes | Yes | Yes | Yes |
+| Reserve & pay for tickets | Yes (with `guestToken`) | Yes | Yes | No | Yes |
+| View own orders & QR passes | Order via `guestToken` | Yes | Yes | No | Yes |
+| Create / edit / delete events & tiers | No | No | Own events | No | All events |
+| View event revenue, buyers & attendees | No | No | Own events | No | All events |
+| Provision / assign `SCANNER` staff | No | No | Own events | No | All events |
+| Validate QR tickets (`POST /tickets/validate`) | No | No | Own events | Assigned events | All events |
+| Manage platform users, roles & suspension | No | No | No | No | Yes |
 
-Staff cannot access administrator functions or change payment records.
+---
 
-### Administrator
+## 6. Security Rules & Rate Limiting
 
-Administrators can:
+- Rate limits (`@nestjs/throttler`): 200 req/min global default; 10 req/min on registration; 15 req/min on login & Google auth; 20 req/min on payment confirmation; 60 req/min on ticket validation.
+- Secrets (`JWT_SECRET`, `QR_SIGNING_SECRET`) are loaded via environment variables and never exposed to the browser.
+- `GOOGLE_CLIENT_ID` / `VITE_GOOGLE_CLIENT_ID` is the only Google config shared with the frontend (public OAuth Client ID; no client secret is stored in frontend code).
 
-- Manage user accounts and roles.
-- Review and moderate events.
-- Monitor platform activity.
-- Review audit logs.
-- Perform authorized platform-management tasks.
+---
 
-Administrative actions should be logged.
+## 7. Status
 
-## 4. Permission Matrix
-
-| Action | Customer | Organizer | Staff | Admin |
-|---|---|---|---|---|
-| Browse published events | Yes | Yes | Yes | Yes |
-| Purchase tickets | Yes | If enabled | If enabled | Yes |
-| Manage own events | No | Yes | No | Yes |
-| View event sales | No | Own events | No | Yes |
-| Validate tickets | No | If authorized | Assigned events | If authorized |
-| Manage users and roles | No | No | No | Yes |
-| View audit logs | No | No | No | Yes |
-
-The final permissions should be confirmed by the project team before implementation.
-
-## 5. Authorization Rules
-
-- Verify the user's identity on protected requests.
-- Check the user's role and resource ownership on the backend.
-- Deny access by default when permission is missing.
-- Prevent users from changing their own role through ordinary profile updates.
-- Check event assignments before allowing staff to validate tickets.
-- Restrict users to their own orders and tickets.
-- Use a separate, protected process for administrative role changes.
-
-## 6. Token and Session Security
-
-- Use short-lived access tokens.
-- Protect refresh tokens and support revocation where applicable.
-- Never place secrets in frontend source code.
-- Use HTTPS in production.
-- Avoid logging passwords, tokens, or sensitive payment information.
-- Configure browser token storage carefully to reduce token theft risks.
-
-The implementation team must select and document the actual authentication strategy.
-
-## 7. Account and Role Changes
-
-Role changes must be authorized and validated by the backend.
-
-When an account is disabled or a role is changed, the system should ensure that the updated permissions take effect promptly.
-
-Important security events should be recorded in audit logs.
-
-## 8. Acceptance Criteria
-
-The authentication and permissions system is ready for review when:
-
-- Users can register and sign in successfully.
-- Invalid credentials are rejected.
-- Protected endpoints reject unauthenticated requests.
-- Customers cannot access another customer's private orders.
-- Organizers cannot modify unauthorized events.
-- Staff cannot validate tickets for unassigned events.
-- Only authorized administrators can manage roles.
-- Sensitive information is not exposed in responses or logs.
-
-## 9. Status
-
-**Status:** Proposed design — implementation pending.
-
-Any changes to roles or permissions must be reviewed and documented by the project team.
+**Status:** Implemented and enforced across all NestJS controllers and React `ProtectedRoute` guards on `main`.

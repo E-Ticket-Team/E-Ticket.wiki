@@ -1,105 +1,158 @@
 # Setup Guide
 
-This guide explains how to prepare a development environment for the Universal E-Ticketing Platform.
+This guide explains how to run the **Universal E-Ticketing Platform** using Docker Compose or a local Node.js + PostgreSQL environment.
 
-## 1. Required Software
+---
 
-Install the following tools:
+## 1. Prerequisites
 
-- **Git:** Version control and collaboration.
-- **Node.js LTS:** Runtime for the frontend and backend.
-- **npm:** Package manager included with Node.js.
-- **Visual Studio Code:** Recommended code editor.
-- **PostgreSQL:** Relational database.
-- **Docker Desktop:** Optional container environment for local development.
+- **Git**
+- **Node.js 20 LTS** (v18+ supported; CI runs Node 20) and **npm**
+- **Docker Desktop** (recommended for full-stack startup or running PostgreSQL)
+- **PostgreSQL 14+** (only needed locally if not using Docker Postgres)
 
-Verify Git and Node.js installations by running these commands in PowerShell:
-
-```powershell
+Verify tools in PowerShell or bash:
+```bash
 git --version
 node --version
 npm --version
+docker --version
 ```
 
-If a command is not recognized, check that the software is installed and its executable directory is in PATH.
+---
 
-## 2. Planned Repository Structure
+## 2. Clone & Repository Structure
+
+```bash
+git clone https://github.com/E-Ticket-Team/E-Ticket.git
+cd E-Ticket
+```
 
 ```text
 E-Ticket/
-├── frontend/
-├── backend/
-├── docs/
-├── infra/
-├── .gitignore
-├── .env.example
-├── docker-compose.yml
-└── README.md
+├── .github/workflows/ci.yml   # CI pipeline (backend-ci, frontend-ci, docker-ci)
+├── .env.example               # Root environment template
+├── docker-compose.yml         # Production-style stack (Postgres 16 + NestJS + Nginx)
+├── docker-compose.dev.yml     # Development Compose with hot-reload volumes
+├── backend/                   # NestJS API + Prisma ORM + Jest/Supertest
+├── frontend/                  # React 18 + Vite + Tailwind + Vitest
+├── docs/                      # Architecture, API contracts, requirements, audit & report
+└── infra/                     # Nginx configuration & infra documentation
 ```
 
-This is the planned structure. Create the directories as the project implementation begins.
+---
 
-## 3. Frontend Setup
+## 3. Option A: Full Stack with Docker Compose (Recommended)
 
-The frontend will use React and TypeScript.
+```bash
+# 1. Create environment file
+cp .env.example .env
 
-After the `frontend/` application has been initialized, navigate into that directory, install its dependencies, and use the development command defined in its `package.json`.
+# 2. Build and start PostgreSQL, Backend, and Frontend (Nginx)
+docker compose up -d --build
 
-The exact commands will be documented after the project is created.
+# 3. Verify services are healthy
+docker compose ps
+```
 
-## 4. Backend Setup
+### Service URLs
+- **Frontend UI:** `http://localhost:3000`
+- **Backend API:** `http://localhost:4000`
+- **API Health Check:** `http://localhost:4000/health` (or `http://localhost:3000/health`)
+- **Swagger Docs:** `http://localhost:4000/api/docs`
 
-The backend will use NestJS and TypeScript.
+### Optional: Seed Demo Data in Docker
+```bash
+docker compose exec backend npx ts-node prisma/seed.ts
+```
 
-After the `backend/` application has been initialized, install its dependencies and configure the required environment variables.
+To stop containers:
+```bash
+docker compose down
+```
 
-The backend must connect to PostgreSQL using a secure configuration.
+*(For containerized development with hot reload, run `docker compose -f docker-compose.dev.yml up --build`.)*
 
-## 5. Database Setup
+---
 
-Create a development PostgreSQL database for the application.
+## 4. Option B: Local Development Setup
 
-Keep database credentials in a local environment file that is excluded from Git.
+### Step 1: Start PostgreSQL & Configure Environment
+```bash
+# Start only PostgreSQL via Docker (or use local PostgreSQL)
+docker compose up -d postgres
 
-Database schema changes should be managed through migrations rather than manual production database edits.
+# Copy environment templates
+cp .env.example .env
+cp backend/.env.example backend/.env
+```
 
-## 6. Environment Variables
+Key environment variables (see `.env.example`):
+- `DATABASE_URL="postgresql://postgres:postgres@localhost:5432/eticket?schema=public"`
+- `PORT=4000`, `API_PREFIX=api/v1`, `CORS_ORIGIN=*`
+- `JWT_SECRET`, `JWT_EXPIRES_IN=7d`, `QR_SIGNING_SECRET`
+- `COOKIE_SECURE=false` (set `true` behind HTTPS in production)
+- `ORDER_RESERVATION_MINUTES=15`
+- `GOOGLE_CLIENT_ID=` and `VITE_GOOGLE_CLIENT_ID=` (optional, for Google Sign-In)
 
-Create local environment files based on `.env.example`.
+### Step 2: Setup & Run Backend (`backend/`)
+```bash
+cd backend
+npm install
+npx prisma generate
+npx prisma migrate deploy    # Applies migrations under prisma/migrations/
+npm run prisma:seed          # Optional: seeds 4 accounts, 6 events, and sample ticket TKT-2026-VIP-001
+npm run start:dev
+```
+Backend runs on `http://localhost:4000` with Swagger at `http://localhost:4000/api/docs`.
 
-Possible configuration values include:
+### Step 3: Setup & Run Frontend (`frontend/`)
+In a separate terminal:
+```bash
+cd frontend
+npm install
+npm run dev
+```
+Frontend runs on `http://localhost:5173` and Vite proxies `/api` and `/health` to `http://localhost:4000`.
 
-- Database connection settings
-- Application port
-- Authentication secret
-- Payment provider configuration
+---
 
-Use placeholders in `.env.example`. Never commit real passwords, authentication secrets, payment credentials, or production `.env` files.
+## 5. Seeded Demo Accounts
 
-## 7. Running the Application
+Running `npm run prisma:seed` creates four test accounts (all using password `Password123!`, also available as 1-click pills on `/login`):
 
-The exact startup instructions will be added once the frontend, backend, and database configurations exist.
+| Role | Email | Workspace |
+|---|---|---|
+| `ADMIN` | `admin@eticket.com` | `/admin` |
+| `ORGANIZER` | `organizer@eticket.com` | `/organizer` |
+| `SCANNER` | `scanner@eticket.com` | `/scanner` |
+| `CUSTOMER` | `customer@eticket.com` | `/events` |
 
-Each component should have its own documented development and test commands.
+Sample issued ticket: **`TKT-2026-VIP-001`** (`VALID`).
 
-## 8. Troubleshooting
+---
 
-- If Node.js commands fail, verify the installation and restart PowerShell.
-- If the database connection fails, check PostgreSQL is running and verify the local connection settings.
-- If a port is already in use, configure an available development port.
-- If dependencies fail to install, check the Node.js version and the package manager output.
+## 6. Running Tests & Builds
 
-## 9. Setup Completion Checklist
+```bash
+# Backend unit, E2E, and build
+cd backend
+npm test
+npm run test:e2e
+npm run build
 
-- [ ] Git is installed.
-- [ ] Node.js LTS and npm are installed.
-- [ ] Visual Studio Code is installed.
-- [ ] PostgreSQL is available.
-- [ ] Repository structure is created.
-- [ ] Environment variables are configured locally.
-- [ ] Frontend and backend can start successfully.
-- [ ] Setup instructions have been verified by another team member.
+# Frontend typecheck, unit/component tests, and build
+cd frontend
+npm run typecheck
+npm test
+npm run build
+```
 
-## 10. Maintenance
+---
 
-Update this guide whenever the team changes dependencies, setup commands, environment variables, or development workflows.
+## 7. Troubleshooting
+
+- **Port conflict (`3000`, `4000`, `5432`):** Update `FRONTEND_PORT`, `BACKEND_PORT`, or `DB_PORT` in root `.env` when using Docker Compose.
+- **Database connection failed:** Confirm PostgreSQL is running (`docker compose ps`) and `DATABASE_URL` matches host/port/credentials.
+- **Google Sign-In shows not configured:** Set `GOOGLE_CLIENT_ID` in `.env` (and `VITE_GOOGLE_CLIENT_ID` if running Vite separately) and restart the backend.
+- **Prisma engine on Windows/Alpine:** Always run `npx prisma generate` after `npm install` or schema changes.
